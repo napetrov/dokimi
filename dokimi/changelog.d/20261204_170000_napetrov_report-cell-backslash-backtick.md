@@ -1,0 +1,3 @@
+### Fixed
+
+- **Markdown report tables keep their rows and their code spans for a value with a backslash, a backtick or a carriage return.** A `\` right before a `|` in a question text, topic or evidence now prints as written and no longer lets the `|` split its row; inside a code span (an arm name, for one) the backslash prints doubled. An arm name in a backtick code span that holds a backtick (`` ` ``) keeps the span whole. A carriage return (`\r`) is a space in every table cell, as a line feed already was: the arms, task-run and matrix-rollup tables held their own cell escape, which missed it. Nothing else changes for the same inputs.

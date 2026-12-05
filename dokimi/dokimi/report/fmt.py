@@ -11,6 +11,7 @@ what they print for ``None``.
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from dokimi.eval.sign_flip import fmt_delta, fmt_small
@@ -18,11 +19,36 @@ from dokimi.measure import is_number
 
 DASH = "—"
 
+_PIPE = re.compile(r"(\\*)\|")  # a pipe and the backslashes right before it
+_BACKTICKS = re.compile(r"`+")
+
+
+def _one_line(value: Any) -> str:
+    """``value`` as text with each line break (CR, LF or CRLF) a space: a Markdown table row ends at one."""
+    return str(value).replace("\r\n", " ").replace("\r", " ").replace("\n", " ")
+
+
+def _pipes(text: str) -> str:
+    """Each pipe escaped. A backslash before it is doubled first, so it stays a backslash and the pipe stays escaped:
+    a row splitter that counts backslashes reads ``a\\|b`` as an unescaped pipe."""
+    return _PIPE.sub(lambda m: m.group(1) * 2 + r"\|", text)
+
 
 def cell(value: Any) -> str:
-    """A value as one Markdown table cell: a pipe is escaped and a line break becomes
-    a space, so no value splits its row."""
-    return str(value).replace("\r\n", " ").replace("\r", " ").replace("\n", " ").replace("|", r"\|")
+    """A value as one Markdown table cell: a line break becomes a space, a pipe is escaped, and so is a backslash
+    before one, so no value splits its row."""
+    return _pipes(_one_line(value))
+
+
+def code(value: Any) -> str:
+    """A value as a Markdown code span for a table cell, backticks included. The fence is one backtick longer than the
+    longest backtick run in the value, so a backtick in the value stays inside the span. A pipe is escaped as in
+    :func:`cell`, so a backslash right before one shows twice (a code span shows backslashes as they are). A value
+    that starts or ends with a backtick gets a space inside each fence."""
+    text = _pipes(_one_line(value))
+    fence = "`" * (max((len(run) for run in _BACKTICKS.findall(text)), default=0) + 1)
+    pad = " " if text.startswith("`") or text.endswith("`") else ""
+    return f"{fence}{pad}{text}{pad}{fence}"
 
 
 def fixed(value: Any, digits: int = 1, *, missing: str = DASH) -> str:

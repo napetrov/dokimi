@@ -16,7 +16,9 @@ from dokimi.report.plugin_delta_report import render_plugin_delta_report
 from dokimi.report.subject_report import render_subject_scorecard
 from dokimi.report.task_runs_report import render_task_runs_report
 
-_UNESCAPED_PIPE = re.compile(r"(?<!\\)\|")
+# a pipe is escaped when an odd number of backslashes come right before it: a backslash before a pipe is
+# itself escaped, and an escaped backslash leaves the pipe a cell separator
+_UNESCAPED_PIPE = re.compile(r"(?<!\\)(?:\\\\)*\|")
 _SEPARATOR = re.compile(r"^\|[\s:|-]+\|$")
 _SIG = {"n": 6, "delta_mean": 5.0, "cohens_d": 0.8, "effect": "large", "ci_lo": 1.0, "ci_hi": 9.0,
         "p": 0.03, "p_adjusted": 0.03, "significant_adjusted": True, "correction": "holm", "family_size": 1}
@@ -71,6 +73,34 @@ def test_plugin_delta_arm_names():
     md = render_plugin_delta_report(out)
     _assert_rows_whole(md)
     assert r"`sk\|ill`" in md
+
+
+def test_arm_name_with_a_backslash_before_a_pipe_keeps_its_row_whole():
+    out = {
+        "library_name": "lib", "provider": "p", "model": "m", "harness": "h", "plugin_set": "x",
+        "total_questions": 1, "arms": ["sk\\|ill"],
+        "score_deltas": {"sk\\|ill": {"n": 1, "baseline_avg_aggregate": 80.0,
+                                       "plugin_avg_aggregate": 85.0, "aggregate_delta": 5.0}},
+        "cost_deltas": {"sk\\|ill": {}},
+        "answer_text_deltas": {"sk\\|ill": {}},
+    }
+    md = render_plugin_delta_report(out)
+    _assert_rows_whole(md)
+    assert r"`sk\\\|ill`" in md  # the backslash shows twice in a code span, and the pipe stays escaped
+
+
+def test_arm_name_with_a_backtick_stays_in_its_code_span():
+    out = {
+        "library_name": "lib", "provider": "p", "model": "m", "harness": "h", "plugin_set": "x",
+        "total_questions": 1, "arms": ["sk`ill"],
+        "score_deltas": {"sk`ill": {"n": 1, "baseline_avg_aggregate": 80.0,
+                                   "plugin_avg_aggregate": 85.0, "aggregate_delta": 5.0}},
+        "cost_deltas": {"sk`ill": {}},
+        "answer_text_deltas": {"sk`ill": {}},
+    }
+    md = render_plugin_delta_report(out)
+    _assert_rows_whole(md)
+    assert "``sk`ill``" in md
 
 
 def test_task_runs_harness_and_task_names():
