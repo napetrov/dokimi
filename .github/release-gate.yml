@@ -30,6 +30,7 @@ workflows:
   conda-lock.yml: refreshes the Intel CI conda locks
   conda-lock-renovate.yml: re-solves locks on Renovate branches
   renovate-validation.yml: validates the Renovate configuration
+  verify-golden-windows.yml: verifies the published Dokimi wheel on a temporary fork branch
 
 # Jobs of gate workflows that do not run in release mode, and why.
 skipped_in_release:
