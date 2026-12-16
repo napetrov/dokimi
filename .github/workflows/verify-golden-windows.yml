@@ -40,7 +40,8 @@ jobs:
                   text=True,
                   check=True,
               )
-              report = json.loads(result.stdout)
+              output = json.loads(result.stdout)
+              report = output.get("data", output)
               claim, = report["claims"]
               if (claim["file"], claim["kind"], claim["claim"]) != ("AGENTS.md", "path", target):
                   raise RuntimeError(f"Unexpected claim: {claim}")
@@ -119,25 +120,25 @@ jobs:
         run: |
           python -m venv --system-site-packages .venv
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $log = 'windows-profile/dokimi/powershell-scan.log'
-          Start-Transcript -Path $log -UseMinimalHeader | Out-Null
 
           $sample = Join-Path ([System.IO.Path]::GetTempPath()) ("dokimi-scan-" + [guid]::NewGuid())
           $docs = Join-Path $sample 'docs'
           New-Item -ItemType Directory -Path $docs -Force | Out-Null
           Set-Content -LiteralPath (Join-Path $docs 'build.md') -Value 'Run the build from the project root.' -Encoding Ascii
           Set-Content -LiteralPath (Join-Path $sample 'AGENTS.md') -Value 'Follow `docs/old-build.md`.' -Encoding Ascii
-          & .\.venv\Scripts\python.exe -m dokimi repo scan $sample
+          $before = & .\.venv\Scripts\python.exe -m dokimi repo scan $sample
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           Set-Content -LiteralPath (Join-Path $sample 'AGENTS.md') -Value 'Follow `docs/build.md`.' -Encoding Ascii
-          & .\.venv\Scripts\python.exe -m dokimi repo scan $sample
+          $after = & .\.venv\Scripts\python.exe -m dokimi repo scan $sample
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          Stop-Transcript | Out-Null
-          $result = Get-Content -LiteralPath $log -Raw
-          if ($result -notmatch 'FAIL AGENTS\.md:1 \[path\] docs/old-build\.md' -or
-              $result -notmatch 'claims: 1 \(ok 1, unresolved 0, fail 0\)') {
+          $log = 'windows-profile/dokimi/powershell-scan.log'
+          $result = ($before + $after) -join [Environment]::NewLine
+          Set-Content -LiteralPath $log -Value $result -Encoding utf8
+          Write-Output $result
+          if (($before -join "`n") -notmatch 'FAIL AGENTS\.md:1 \[path\] docs/old-build\.md' -or
+              ($after -join "`n") -notmatch 'claims: 1 \(ok 1, unresolved 0, fail 0\)') {
               throw 'The PowerShell example did not show the expected stale and corrected path summaries.'
           }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
