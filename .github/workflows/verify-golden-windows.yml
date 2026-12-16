@@ -1,0 +1,121 @@
+# Copyright (C) 2026 Intel Corporation
+# SPDX-License-Identifier: Apache-2.0
+
+name: Dokimi golden path on Windows
+
+on:
+  push:
+    branches: [verify/dokimi-golden-win312]
+
+permissions: {}
+
+jobs:
+  repo-scan:
+    if: github.repository == 'napetrov/dokimi'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install the released Dokimi wheel
+        run: python -m pip install --disable-pip-version-check dokimi==0.2.0
+      - name: Run the published example
+        shell: pwsh
+        run: |
+          @'
+          import json
+          import subprocess
+          import sys
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+
+          def scan(repo, target):
+              (repo / "AGENTS.md").write_text(f"Follow `{target}`.\n", encoding="utf-8")
+              result = subprocess.run(
+                  [sys.executable, "-m", "dokimi", "repo", "scan", str(repo), "--json"],
+                  stdout=subprocess.PIPE,
+                  text=True,
+                  check=True,
+              )
+              report = json.loads(result.stdout)
+              claim, = report["claims"]
+              if (claim["file"], claim["kind"], claim["claim"]) != ("AGENTS.md", "path", target):
+                  raise RuntimeError(f"Unexpected claim: {claim}")
+              return claim["status"], report["counts"]["fail"]
+
+          with TemporaryDirectory() as directory:
+              repo = Path(directory)
+              (repo / "docs").mkdir()
+              (repo / "docs" / "build.md").write_text("Run the build from the project root.\n", encoding="utf-8")
+              before = scan(repo, "docs/old-build.md")
+              after = scan(repo, "docs/build.md")
+          if (before, after) != (("fail", 1), ("ok", 0)):
+              raise RuntimeError(f"Unexpected path check results: {before} -> {after}")
+          print(f"AGENTS.md path check: {before[0]} ({before[1]} failed) -> {after[0]} ({after[1]} failed)")
+          '@ | Set-Content -Encoding utf8 golden_path.py
+          python golden_path.py | Tee-Object -FilePath run.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Record Windows profile evidence
+        shell: python
+        run: |
+          import datetime as dt
+          import json
+          import os
+          import platform
+          from importlib.metadata import version
+          from pathlib import Path
+
+          expected = "AGENTS.md path check: fail (1 failed) -> ok (0 failed)"
+          if expected not in Path("run.log").read_text(encoding="utf-8-sig").splitlines():
+              raise SystemExit("The expected stale-path and corrected-path result was not recorded.")
+          host = f"Windows Server x64 ({platform.platform()})"
+          python = platform.python_version()
+          release = version("dokimi")
+          print(f"Runner: {host}; Python {python}; Dokimi {release}")
+          date = dt.date.today().isoformat()
+          profile = "windows-server-x64-py312"
+          run_url = (
+              f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
+              f"/actions/runs/{os.environ['GITHUB_RUN_ID']}"
+          )
+          root = Path("windows-profile/dokimi")
+          root.mkdir(parents=True, exist_ok=True)
+          run_log = root / "run.log"
+          run_log.write_text(expected + "\n", encoding="utf-8")
+          (root / "findings.json").write_text("[]\n", encoding="utf-8")
+          scorecard = {
+              "date": date,
+              "host": host,
+              "scanner_version": "0.4.1-compatible workflow adapter v1",
+              "producer": "Dokimi Windows Server GitHub Actions verification workflow",
+              "profile_meta": {
+                  profile: {
+                      "versions": {"dokimi": release},
+                      "date": date,
+                      "host": host,
+                      "channel": "pypi",
+                      "badge": True,
+                  },
+              },
+              "checks": [
+                  {
+                      "action": 1,
+                      "check": "golden-path",
+                      "profile": profile,
+                      "verdict": "PASS",
+                      "detail": f"[pypi] Dokimi {release}; Python {python}; {expected}",
+                      "evidence": run_url,
+                  },
+              ],
+          }
+          (root / "scorecard.json").write_text(
+              json.dumps(scorecard, indent=2) + "\n", encoding="utf-8"
+          )
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: windows-profile
+          path: windows-profile/
+          if-no-files-found: error
+          retention-days: 14
