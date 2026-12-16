@@ -35,6 +35,7 @@ jobs:
               (repo / "AGENTS.md").write_text(f"Follow `{target}`.\n", encoding="utf-8")
               result = subprocess.run(
                   [sys.executable, "-m", "dokimi", "repo", "scan", str(repo), "--json"],
+                  cwd=repo,
                   stdout=subprocess.PIPE,
                   text=True,
                   check=True,
