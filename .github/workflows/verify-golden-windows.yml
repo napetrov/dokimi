@@ -1,18 +1,18 @@
 # Copyright (C) 2026 Intel Corporation
 # SPDX-License-Identifier: Apache-2.0
 
-name: Dokimi golden path on Windows
+name: Dokimi 0.3.0 golden path on Windows 11
 
 on:
   push:
-    branches: [verify/dokimi-golden-win312-v030]
+    branches: [verify/dokimi-golden-win11-v030]
 
 permissions: {}
 
 jobs:
   repo-scan:
     if: github.repository == 'napetrov/dokimi'
-    runs-on: windows-latest
+    runs-on: windows-11-arm
     timeout-minutes: 10
     steps:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
@@ -72,12 +72,14 @@ jobs:
           expected = "AGENTS.md path check: fail (1 failed) -> ok (0 failed)"
           if expected not in Path("run.log").read_text(encoding="utf-8-sig").splitlines():
               raise SystemExit("The expected stale-path and corrected-path result was not recorded.")
-          host = f"Windows Server x64 ({platform.platform()})"
+          if platform.release() != "11":
+              raise SystemExit(f"Expected Windows 11, got {platform.platform()}")
+          host = f"Windows 11 ARM64 with x64 Python ({platform.platform()}; {platform.machine()})"
           python = platform.python_version()
           release = version("dokimi")
           print(f"Runner: {host}; Python {python}; Dokimi {release}")
           date = dt.date.today().isoformat()
-          profile = "windows-server-x64-py312"
+          profile = "win11-arm64-emulated-x64-py312"
           run_url = (
               f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
               f"/actions/runs/{os.environ['GITHUB_RUN_ID']}"
@@ -91,7 +93,7 @@ jobs:
               "date": date,
               "host": host,
               "scanner_version": "0.4.1-compatible workflow adapter v1",
-              "producer": "Dokimi Windows Server GitHub Actions verification workflow",
+              "producer": "Dokimi Windows 11 ARM64 GitHub Actions verification workflow with x64 Python",
               "profile_meta": {
                   profile: {
                       "versions": {"dokimi": release},
